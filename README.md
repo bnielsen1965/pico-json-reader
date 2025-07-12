@@ -24,7 +24,7 @@ Use git to add pico-json-reader as a submodule to your project.
 
 Add the following to your project's CMakeLists.txt file:
 
-add_subdirectory(pico-json-reader build)
+    add_subdirectory(pico-json-reader build_pico-json-reader)
 
 
     target_link_libraries(my_project 

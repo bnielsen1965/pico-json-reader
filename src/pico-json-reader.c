@@ -452,13 +452,13 @@ int json_root_key_index (jsmntok_t *tokens, int start_token, char *key, char *js
  * Get the index of a key in a JSON object. The key may be the name or a dot delimited name path.
  *
  * @param tokens The array of jsmntok_t tokens.
- * @param start_token The index of the starting token.
+ * @param start_token The index of the object token to search within.
  * @param key The key to search for.
  * @param json The JSON string.
  * @return The index of the key if found, otherwise JSONErrorCode.
 */
 int json_key_index (jsmntok_t *tokens, int start_token, char *key, char *json) {
-  int key_dot_index = 0; // token index for the key_dot key name
+  int key_dot_index = start_token; // token index to search for the next key_dot in
   int dot_index = 0; // key string index of the dot delimiter
   char *key_dot;
   // loop until the end of the key string
@@ -476,9 +476,9 @@ int json_key_index (jsmntok_t *tokens, int start_token, char *key, char *json) {
       return JSON_ERR_KEY_INVALID;
     }
     // if not at end of key then increment key_dot_index by 1 for next iteration
-    if (dot_index < strlen(key)) key_dot_index += 1;
+    if (dot_index < (int)strlen(key)) key_dot_index += 1;
     free(key_dot);
-  } while (dot_index < strlen(key));
+  } while (dot_index < (int)strlen(key));
   return key_dot_index;
 }
 

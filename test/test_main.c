@@ -636,6 +636,85 @@ static int test_oversized_input_rejected(void) {
   return 0;
 }
 
+// json_key_index must honor its start_token parameter: the search has to
+// be scoped to the object at start_token, not restarted from token 0.
+// (The old code initialized key_dot_index to 0 and ignored start_token -
+// gcc flagged it as an unused parameter.)
+static int test_key_index_start_token(void) {
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  if (json_parse_tokens(&parser, (char *)JSON, &tokens) <= 0) {
+    printf("Failed to parse the test JSON\n");
+    return -1;
+  }
+  int rc = 0;
+  int err;
+  char *value = NULL;
+
+  // "sub" (the object at TEST9_START) contains "title" and "index"
+  int idx = json_key_index(tokens, TEST9_START, "title", (char *)JSON);
+  if (idx != TEST6_INDEX) {
+    printf("Scoped lookup of 'title' in sub object: expected token %d, got %d (%s)\n",
+           TEST6_INDEX, idx, idx < 0 ? json_error_string(idx) : "match");
+    rc = -1;
+  }
+
+  // a root-only key must NOT be found when scoped inside "sub"
+  idx = json_key_index(tokens, TEST9_START, "first", (char *)JSON);
+  if (idx >= 0) {
+    printf("Scoped lookup of 'first' in sub object wrongly succeeded (token %d)\n", idx);
+    rc = -1;
+  }
+
+  // multi-segment path relative to the "deep" object
+  int deep_obj = json_key_index(tokens, 0, "deep", (char *)JSON);
+  if (deep_obj < 0) {
+    printf("Root lookup of 'deep' failed\n");
+    rc = -1;
+  }
+  else {
+    deep_obj += 1; // the object token itself
+    if (json_key_index(tokens, deep_obj, "a.b.c", (char *)JSON) < 0) {
+      printf("Scoped lookup of 'a.b.c' in deep object failed\n");
+      rc = -1;
+    }
+  }
+
+  // end-to-end: the value getters must honor start_token too
+  if ((err = json_get_value_s("title", &value, (char *)JSON, tokens, TEST9_START)) != JSON_ERR_NONE) {
+    printf("Get value 'title' scoped to sub object failed, %s\n", json_error_string(err));
+    rc = -1;
+  }
+  else if (strcmp(value, TEST2_VALUE) != 0) {
+    printf("Expected '%s', but got '%s'\n", TEST2_VALUE, value);
+    rc = -1;
+  }
+  free(value);
+  value = NULL;
+
+  int ivalue = 0;
+  if ((err = json_get_value_i("index", &ivalue, (char *)JSON, tokens, TEST9_START)) != JSON_ERR_NONE) {
+    printf("Get value 'index' scoped to sub object failed, %s\n", json_error_string(err));
+    rc = -1;
+  }
+  else if (ivalue != TEST4_VALUE) {
+    printf("Expected %d, but got %d\n", TEST4_VALUE, ivalue);
+    rc = -1;
+  }
+
+  // out-of-scope keys must fail rather than silently resolve at the root
+  err = json_get_value_s("first", &value, (char *)JSON, tokens, TEST9_START);
+  if (err != JSON_ERR_KEY_INVALID) {
+    printf("Expected error '%s' for out-of-scope 'first', but got '%s'\n",
+           json_error_string(JSON_ERR_KEY_INVALID), json_error_string(err));
+    rc = -1;
+  }
+  free(value); // NULL unless the getter wrongly succeeded (and allocated)
+
+  free(tokens);
+  return rc;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -669,6 +748,7 @@ int main(void) {
   RUN_TEST(test_key_lookup_leak());
   RUN_TEST(test_json_get_key_dot());
   RUN_TEST(test_deep_dot_path());
+  RUN_TEST(test_key_index_start_token());
   RUN_TEST(test_index_alloc_scaling());
   RUN_TEST(test_oversized_input_rejected());
 

@@ -47,6 +47,13 @@ int json_token_count (jsmn_parser *parser, char *json) {
  * @return The number of tokens allocated into the tokens pointer, or JSONErrorCode on failure.
  */
 int json_parse_tokens (jsmn_parser *parser, char *json, jsmntok_t **tokens) {
+  // Fail loudly and consistently on oversized input: the token count
+  // below is capped at MAX_JSON_INPUT_LENGTH while the parse itself
+  // uses the full strlen, so without this guard oversized input fails
+  // in confusing ways (truncated token count vs. full parse).
+  // See APPENDIX A.4.
+  if (!json || strlen(json) > (size_t)MAX_JSON_INPUT_LENGTH) return JSON_ERR_INVALID;
+
   int token_count = json_token_count(parser, json);
   if (token_count <= 0) return JSON_ERR_INVALID;
 

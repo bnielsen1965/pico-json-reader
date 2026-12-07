@@ -616,6 +616,26 @@ static int test_index_alloc_scaling(void) {
 #endif
 }
 
+// A.4 regression: input larger than MAX_JSON_INPUT_LENGTH (overridden to
+// 64 KB in the test build) must be rejected loudly with JSON_ERR_INVALID
+// instead of failing via the capped token count / full-strlen mismatch.
+static int test_oversized_input_rejected(void) {
+  // ~91 KB of generated JSON, well past the 64 KB cap
+  char *doc = make_many_key_json(7000);
+  if (!doc) return -1;
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  int err = json_parse_tokens(&parser, doc, &tokens);
+  free(doc);
+  if (err != JSON_ERR_INVALID) {
+    printf("Oversized input returned %d (%s), expected %d (%s)\n",
+           err, json_error_string(err),
+           JSON_ERR_INVALID, json_error_string(JSON_ERR_INVALID));
+    return -1;
+  }
+  return 0;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -650,6 +670,7 @@ int main(void) {
   RUN_TEST(test_json_get_key_dot());
   RUN_TEST(test_deep_dot_path());
   RUN_TEST(test_index_alloc_scaling());
+  RUN_TEST(test_oversized_input_rejected());
 
 #ifdef JSON_TESTS_MALLOC_COUNT
   // Whole-suite leak check: every instrumented allocation must be freed.

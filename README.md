@@ -6,6 +6,18 @@ This library provides methods to read values from JSON strings by leveraging the
 jsmn JSON parser which tokenizes the JSON string.
 
 
+## Scope
+
+pico-json-reader is a **reader / tokenizer-layer** library on top of
+[jsmn](https://github.com/zserge/jsmn). Two consequences for consumers:
+
+- **No unescaping:** jsmn returns raw spans into the source text, so
+  string values arrive still escaped (`\"`, `\\`, `\uXXXX`, ...).
+  Consumers do their own unescaping.
+- **Reader-only:** there is no generation/serialization side, by
+  design. Consumers that need to write JSON bring their own.
+
+
 ## Usage
 
 See the example directory for an example of how to use the pico-json-reader submodule.
@@ -43,6 +55,7 @@ and jsmntok_t token array to store the tokens. Your program must include the
 
 ```c
 
+#include "pico/stdlib.h"
 #include "pico-json-reader.h"
 
 #define TEST_JSON "" \
@@ -119,6 +132,7 @@ Complete example:
 ```c
 
 
+#include "pico/stdlib.h"
 #include "pico-json-reader.h"
 
 #define TEST_JSON "" \
@@ -166,6 +180,28 @@ int main() {
 }
 
 ```
+
+
+## Input size limits
+
+`MAX_JSON_INPUT_LENGTH` defaults to **4096** bytes. `json_length()`
+caps the input at that define, and `json_parse_tokens()` rejects
+longer input with `JSON_ERR_INVALID`.
+
+Consumers parsing larger documents must override the define before
+including the header (or via a compiler flag, e.g.
+`-DMAX_JSON_INPUT_LENGTH=24576`):
+
+```c
+#define MAX_JSON_INPUT_LENGTH (24 * 1024)
+#include "pico-json-reader.h"
+```
+
+> Historical note: the token *count* pass (`json_token_count()`) has
+> always respected the cap, while the parse pass used the full
+> `strlen()`. Oversized input therefore used to fail in confusing ways
+> (truncated token count vs. full parse); it now fails loudly with
+> `JSON_ERR_INVALID` up front.
 
 
 ## User Methods
@@ -222,3 +258,25 @@ Return JSON_ERR_NONE on success, JSONErrorCode on failure.
 Converts a JSONErrorCode to a human-readable string.
 
 Returns a pointer to a static string representing the error code.
+
+
+## Running the tests
+
+The `test/` directory builds the library and its regression tests on
+the host — no Pico SDK required:
+
+```shell
+cmake -S test -B build/test && cmake --build build/test
+./build/test/pico-json-reader-tests        # or: ctest --test-dir build/test
+```
+
+With sanitizers (requires a working ASan/UBSan runtime; the
+malloc-counting shim is disabled automatically in that build):
+
+```shell
+cmake -S test -B build/test-asan -DJSON_TESTS_ASAN=ON
+cmake --build build/test-asan && ./build/test-asan/pico-json-reader-tests
+```
+
+The on-device example in `example/` is built separately with the Pico
+SDK — see `example/README.md`.

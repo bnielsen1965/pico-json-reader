@@ -40,7 +40,14 @@ Test JSON:
   "array": [1,2,3],
   "bool": true,
   "float": 1.23,
-  "end": [3,2,1]
+  "end": [3,2,1],
+  "deep": {
+    "a": {
+      "b": {
+        "c": "val"
+      }
+    }
+  }
 }
 Testing pico-json-reader methods...
 Testing json_length...
@@ -57,6 +64,8 @@ Testing json_get_value_d...
 json_get_value_d test passed
 Testing json_get_value_b...
 json_get_value_b test passed
+Testing deep dot path...
+deep dot path test passed
 Testing json_key_index...
 json_key_index test passed
 Testing json_root_key_index...

@@ -484,8 +484,6 @@ char * json_get_key_dot (const char *key, int start_chr) {
   // scan for the next dot in the remainder of the key, bounded by the
   // remainder's own length (the old code bounded the search by strlen(key),
   // which can read past the terminator).
-  // NOTE: the segment length below still carries the A.2 bug (the sign of
-  // start_chr is flipped); the dot-path regression tests land with the fix.
   const char *rest = key + start_chr;
   size_t remaining = strlen(rest);
   const char *dot = NULL;
@@ -497,7 +495,11 @@ char * json_get_key_dot (const char *key, int start_chr) {
   }
   char *keydot;
   if (dot != NULL) {
-    keydot = strndup(key + start_chr, dot - key + start_chr);
+    // The segment length is the distance from the start of the remainder
+    // to the dot. (This used to be computed as dot - key + start_chr,
+    // which flipped the sign of start_chr and mis-sliced every segment
+    // but the last - see APPENDIX A.2.)
+    keydot = strndup(rest, (size_t)(dot - rest));
     return keydot;
   }
   else {

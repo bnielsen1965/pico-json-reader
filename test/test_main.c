@@ -476,6 +476,89 @@ static int test_key_lookup_leak(void) {
 #endif
 }
 
+// A.2 regression: json_get_key_dot must slice every middle segment
+// correctly (the old code flipped the sign of start_chr, so "a.b.c"
+// at offset 2 returned "b.c" instead of "b").
+static int test_json_get_key_dot(void) {
+  struct {
+    const char *key;
+    int start;
+    const char *expect;
+  } cases[] = {
+    {"a.b.c", 0, "a"},
+    {"a.b.c", 2, "b"},
+    {"a.b.c", 4, "c"},
+    {"sub.title", 0, "sub"},
+    {"sub.title", 4, "title"},
+    {"a.b", 0, "a"},
+    {"a.b", 2, "b"},
+    {"simple", 0, "simple"},
+  };
+  int rc = 0;
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    char *got = json_get_key_dot(cases[i].key, cases[i].start);
+    if (!got) {
+      printf("json_get_key_dot(\"%s\", %d) returned NULL\n",
+             cases[i].key, cases[i].start);
+      rc = -1;
+      continue;
+    }
+    if (strcmp(got, cases[i].expect) != 0) {
+      printf("json_get_key_dot(\"%s\", %d) = \"%s\", expected \"%s\"\n",
+             cases[i].key, cases[i].start, got, cases[i].expect);
+      rc = -1;
+    }
+    free(got);
+  }
+  return rc;
+}
+
+// A.2 regression: dot paths with three or more segments must resolve;
+// paths with a missing segment must fail with JSON_ERR_KEY_INVALID
+// rather than return a wrong value.
+static int test_deep_dot_path(void) {
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  if (json_parse_tokens(&parser, (char *)JSON, &tokens) <= 0) {
+    printf("Failed to parse the test JSON\n");
+    return -1;
+  }
+  int rc = 0;
+  int err;
+  char *value = NULL;
+
+  if ((err = json_get_value_s(TEST13_KEY, &value, (char *)JSON, tokens, 0)) != JSON_ERR_NONE) {
+    printf("Get value %s failed, %s\n", TEST13_KEY, json_error_string(err));
+    rc = -1;
+  }
+  else if (strcmp(value, TEST13_VALUE) != 0) {
+    printf("Expected '%s', but got '%s'\n", TEST13_VALUE, value);
+    rc = -1;
+  }
+  free(value);
+  value = NULL;
+
+  if ((err = json_get_value_s(TEST14_KEY, &value, (char *)JSON, tokens, 0)) != JSON_ERR_KEY_INVALID) {
+    printf("Expected error '%s' for %s, but got '%s'\n",
+           json_error_string(JSON_ERR_KEY_INVALID), TEST14_KEY, json_error_string(err));
+    rc = -1;
+  }
+
+  if ((err = json_get_value_s("deep.x.y", &value, (char *)JSON, tokens, 0)) != JSON_ERR_KEY_INVALID) {
+    printf("Expected error '%s' for deep.x.y, but got '%s'\n",
+           json_error_string(JSON_ERR_KEY_INVALID), json_error_string(err));
+    rc = -1;
+  }
+
+  if (json_key_index(tokens, 0, (char *)TEST13_KEY, (char *)JSON) < 0) {
+    printf("json_key_index failed for %s\n", TEST13_KEY);
+    rc = -1;
+  }
+
+  free(tokens);
+  return rc;
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -507,6 +590,8 @@ int main(void) {
   // APPENDIX.md regression tests
   RUN_TEST(test_key_strcmp());
   RUN_TEST(test_key_lookup_leak());
+  RUN_TEST(test_json_get_key_dot());
+  RUN_TEST(test_deep_dot_path());
 
 #ifdef JSON_TESTS_MALLOC_COUNT
   // Whole-suite leak check: every instrumented allocation must be freed.

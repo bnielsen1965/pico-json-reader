@@ -9,7 +9,7 @@
 
 #define SLEEP_MS 30000
 
-#define TEST_JSON_TOKEN_COUNT 25
+#define TEST_JSON_TOKEN_COUNT 33
 #define TEST_JSON "" \
   "{\n" \
   "  \"first\": 11,\n" \
@@ -21,7 +21,14 @@
   "  \"array\": [1,2,3],\n" \
   "  \"bool\": true,\n" \
   "  \"float\": 1.23,\n" \
-  "  \"end\": [3,2,1]\n" \
+  "  \"end\": [3,2,1],\n" \
+  "  \"deep\": {\n" \
+  "    \"a\": {\n" \
+  "      \"b\": {\n" \
+  "        \"c\": \"val\"\n" \
+  "      }\n" \
+  "    }\n" \
+  "  }\n" \
   "}"
 #define TEST1_KEY "test"
 #define TEST1_VALUE "value"
@@ -37,7 +44,7 @@
 #define TEST6_INDEX 9
 #define TEST7_KEY "array"
 #define TEST7_INDEX 11
-#define TEST8_COUNT 7
+#define TEST8_COUNT 8
 #define TEST9_START 6
 #define TEST9_COUNT 2
 #define TEST10_INDEX 12
@@ -46,6 +53,9 @@
 #define TEST11_VALUE 1.23
 #define TEST12_KEY "bool"
 #define TEST12_VALUE true
+#define TEST13_KEY "deep.a.b.c"
+#define TEST13_VALUE "val"
+#define TEST14_KEY "deep.a.b.z" // leaf does not exist
 
 const char * JSON = TEST_JSON;
 
@@ -58,6 +68,7 @@ int test_json_get_value_s (jsmntok_t *tokens, char *json);
 int test_json_get_value_i (jsmntok_t *tokens, char *json);
 int test_json_get_value_d (jsmntok_t *tokens, char *json);
 int test_json_get_value_b (jsmntok_t *tokens, char *json);
+int test_json_deep_dot_path (jsmntok_t *tokens, char *json);
 int test_json_key_index (jsmntok_t *tokens, char *json);
 int test_json_root_key_index (jsmntok_t *tokens, char *json);
 int test_json_root_object_indicies (jsmntok_t *tokens);
@@ -133,6 +144,12 @@ int main() {
     panic("json_get_value_b test failed");
   }
   printf("json_get_value_b test passed\n");
+
+  printf("Testing deep dot path...\n");
+  if (0 != test_json_deep_dot_path(tokens, (char*)JSON)) {
+    panic("deep dot path test failed");
+  }
+  printf("deep dot path test passed\n");
 
 
   printf("Testing json_key_index...\n");
@@ -288,6 +305,29 @@ int test_json_get_value_b (jsmntok_t *tokens, char *json) {
   }
   if (value != TEST12_VALUE) {
     printf("Expected '%d', but got '%d',\n", TEST12_VALUE, value);
+    return -1;
+  }
+
+  return 0;
+}
+
+
+int test_json_deep_dot_path (jsmntok_t *tokens, char *json) {
+  int err;
+  char *value = NULL;
+  if ((err = json_get_value_s(TEST13_KEY, &value, json, tokens, 0)) != JSON_ERR_NONE) {
+    printf("Get value %s failed, %s\n", TEST13_KEY, json_error_string(err));
+    return -1;
+  }
+  if (strcmp(value, TEST13_VALUE) != 0) {
+    printf("Expected value '%s', but got '%s'\n", TEST13_VALUE, value);
+    free(value);
+    return -1;
+  }
+  free(value);
+
+  if ((err = json_get_value_s(TEST14_KEY, &value, json, tokens, 0)) != JSON_ERR_KEY_INVALID) {
+    printf("Expected error '%s', but got '%s'\n", json_error_string(JSON_ERR_KEY_INVALID), json_error_string(err));
     return -1;
   }
 

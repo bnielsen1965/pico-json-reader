@@ -308,34 +308,34 @@ int json_last_array_token_index (jsmntok_t *tokens, int start_token) {
 int json_root_object_indicies (jsmntok_t *tokens, int start_token, int **root_tokens) {
   // start token must be an object to have root tokens
   if (tokens[start_token].type != JSMN_OBJECT) {
-    return JSON_ERR_INDEX_INVALID;;
+    return JSON_ERR_INDEX_INVALID;
   }
   // the number of root tokens in this object is the token child size
   int token_count = tokens[start_token].size;
   int key_count = 0;
+  int capacity = 0; // allocated slots in *root_tokens
   bool is_key = true;
   // process each root token in the object
   while (token_count > key_count) {
     start_token += 1;
     if (is_key) {
-      key_count += 1;
-      // allocate memory for the key index array
-      int *tmp = *root_tokens;
-      if (*root_tokens == NULL) {
-        // allocate memory for the key index array
-        *root_tokens = malloc(sizeof(int) * key_count);
-      }
-      else {
-        // reallocate with more memory for more keys
-        *root_tokens = realloc(*root_tokens, sizeof(int) * key_count);
-      }
-      // check if memory allocation was successful
-      if (NULL == *root_tokens) {
-        if (tmp != NULL) free(tmp);
-        return JSON_ERR_MEMORY;
+      // grow the key index array by doubling when full, instead of
+      // reallocating one element at a time (APPENDIX A.3)
+      if (key_count == capacity) {
+        int new_capacity = (capacity == 0) ? 4 : capacity * 2;
+        int *tmp = realloc(*root_tokens, sizeof(int) * (size_t)new_capacity);
+        if (tmp == NULL) {
+          // on failure the old block is still valid; free it and report
+          free(*root_tokens);
+          *root_tokens = NULL;
+          return JSON_ERR_MEMORY;
+        }
+        *root_tokens = tmp;
+        capacity = new_capacity;
       }
       // store the index of this root token in the array
-      (*root_tokens)[key_count - 1] = start_token;
+      (*root_tokens)[key_count] = start_token;
+      key_count += 1;
       is_key = false;
     }
     else {
@@ -366,29 +366,34 @@ int json_root_object_indicies (jsmntok_t *tokens, int start_token, int **root_to
  * @return: The number of root tokens found, or JSONErrorCode if an error occurred.
 */
 int json_root_array_indicies (jsmntok_t *tokens, int start_token, int **root_tokens) {
-  // start token must be an object to have root tokens
+  // start token must be an array to have root elements
   if (tokens[start_token].type != JSMN_ARRAY) {
     return JSON_ERR_INDEX_INVALID;
   }
   // the number of root tokens in this array is the token child size
   int token_count = tokens[start_token].size;
   int key_count = 0;
+  int capacity = 0; // allocated slots in *root_tokens
   // process each root token in the array
   while (token_count > key_count) {
     start_token += 1;
-    key_count += 1;
-    // allocate memory for the key index array
-    int *tmp = *root_tokens;
-    if (*root_tokens == NULL) {
-      // allocate memory for the key index array
-      *root_tokens = malloc(sizeof(int) * key_count);
-    }
-    else {
-      // reallocate with more memory for more keys
-      *root_tokens = realloc(*root_tokens, sizeof(int) * key_count);
+    // grow the index array by doubling when full, instead of reallocating
+    // one element at a time (APPENDIX A.3)
+    if (key_count == capacity) {
+      int new_capacity = (capacity == 0) ? 4 : capacity * 2;
+      int *tmp = realloc(*root_tokens, sizeof(int) * (size_t)new_capacity);
+      if (tmp == NULL) {
+        // on failure the old block is still valid; free it and report
+        free(*root_tokens);
+        *root_tokens = NULL;
+        return JSON_ERR_MEMORY;
+      }
+      *root_tokens = tmp;
+      capacity = new_capacity;
     }
     // store the index of this root token in the array
-    (*root_tokens)[key_count - 1] = start_token;
+    (*root_tokens)[key_count] = start_token;
+    key_count += 1;
     // if token has size then skip over all tokens in this token object/array
     if (tokens[start_token].size) {
       // skip over all values under this key

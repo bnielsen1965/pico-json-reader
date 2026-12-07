@@ -559,6 +559,63 @@ static int test_deep_dot_path(void) {
   return rc;
 }
 
+// A.3 regression: the index helpers must not reallocate one element at a
+// time. Look up every key of a generated ~100-key object: the old
+// per-element code costs O(keys) allocations per lookup (~10,000 total
+// here), capacity-doubling costs O(log keys) per lookup (~600).
+static int test_index_alloc_scaling(void) {
+#ifndef JSON_TESTS_MALLOC_COUNT
+  printf("(skipped: built without malloc counting)\n");
+  return 0;
+#else
+  const int KEY_COUNT = 100;
+  char *doc = make_many_key_json(KEY_COUNT);
+  if (!doc) return -1;
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  if (json_parse_tokens(&parser, doc, &tokens) <= 0) {
+    printf("Failed to parse the generated %d-key document\n", KEY_COUNT);
+    free(doc);
+    return -1;
+  }
+
+  long before = json_test_alloc_calls();
+  int bad = 0;
+  for (int i = 0; i < KEY_COUNT && !bad; i++) {
+    char key[16];
+    snprintf(key, sizeof(key), "k%d", i);
+    int index = json_root_key_index(tokens, 0, key, doc);
+    if (index < 0) {
+      printf("Root key lookup of '%s' failed\n", key);
+      bad = 1;
+      break;
+    }
+    // the returned token must be the matching string key
+    jsmntok_t *tok = &tokens[index];
+    if (tok->type != JSMN_STRING ||
+        (int)strlen(key) != tok->end - tok->start ||
+        strncmp(doc + tok->start, key, tok->end - tok->start) != 0) {
+      printf("Root key lookup of '%s' returned wrong token %d\n", key, index);
+      bad = 1;
+      break;
+    }
+  }
+  long calls = json_test_alloc_calls() - before;
+
+  free(tokens);
+  free(doc);
+
+  if (bad) return -1;
+  long bound = (long)KEY_COUNT * 10; // old code: KEY_COUNT * KEY_COUNT
+  if (calls > bound) {
+    printf("A.3 regression: %ld allocations for %d lookups (bound %ld)\n",
+           calls, KEY_COUNT, bound);
+    return -1;
+  }
+  return 0;
+#endif
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -592,6 +649,7 @@ int main(void) {
   RUN_TEST(test_key_lookup_leak());
   RUN_TEST(test_json_get_key_dot());
   RUN_TEST(test_deep_dot_path());
+  RUN_TEST(test_index_alloc_scaling());
 
 #ifdef JSON_TESTS_MALLOC_COUNT
   // Whole-suite leak check: every instrumented allocation must be freed.

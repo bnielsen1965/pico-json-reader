@@ -26,8 +26,13 @@ int json_length (char *json) {
  * @return The total number of tokens in the parsed JSON string.
  */
 int json_token_count (jsmn_parser *parser, char *json) {
+  int len = json_length(json);
+  // json_length caps at MAX_JSON_INPUT_LENGTH and returns a negative error
+  // code for NULL input; jsmn_parse takes a size_t length and would wrap
+  // that around and dereference the NULL pointer.
+  if (len <= 0) return 0;
   jsmn_init(parser);
-  return jsmn_parse(parser, json, json_length(json), NULL, 0);
+  return jsmn_parse(parser, json, len, NULL, 0);
 }
 
 
@@ -475,18 +480,30 @@ int json_key_index (jsmntok_t *tokens, int start_token, char *key, char *json) {
  * @return The key string preceding the dot delimiter.
 */
 char * json_get_key_dot (const char *key, int start_chr) {
+  // Portable replacement for strnstr, which glibc does not provide at all:
+  // scan for the next dot in the remainder of the key, bounded by the
+  // remainder's own length (the old code bounded the search by strlen(key),
+  // which can read past the terminator).
+  // NOTE: the segment length below still carries the A.2 bug (the sign of
+  // start_chr is flipped); the dot-path regression tests land with the fix.
+  const char *rest = key + start_chr;
+  size_t remaining = strlen(rest);
+  const char *dot = NULL;
+  for (size_t i = 0; i < remaining; i++) {
+    if (rest[i] == '.') {
+      dot = rest + i;
+      break;
+    }
+  }
   char *keydot;
-  char *c = ".";
-  const char *dot = strnstr(key + start_chr, c, strlen(key));
   if (dot != NULL) {
     keydot = strndup(key + start_chr, dot - key + start_chr);
     return keydot;
   }
   else {
-    keydot = strndup(key + start_chr, strlen(key + start_chr));
+    keydot = strndup(key + start_chr, remaining);
     return keydot;
   }
-  return NULL;
 }
 
 

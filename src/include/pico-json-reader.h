@@ -1,6 +1,6 @@
 
 #include <stdbool.h>
-#include "pico/stdlib.h"
+
 #define JSMN_HEADER
 #include "jsmn.h"
 

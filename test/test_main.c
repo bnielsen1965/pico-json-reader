@@ -382,6 +382,101 @@ static int test_json_root_array_indicies(jsmntok_t *tokens) {
 }
 
 // ---------------------------------------------------------------------------
+// Regression tests for APPENDIX.md
+// ---------------------------------------------------------------------------
+
+// A.1 support: json_key_strcmp semantics (match / no-match).
+static int test_key_strcmp(void) {
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  if (json_parse_tokens(&parser, (char *)JSON, &tokens) <= 0) {
+    printf("Failed to parse the test JSON\n");
+    return -1;
+  }
+  int checked = 0;
+  for (int i = 0; i < TEST_JSON_TOKEN_COUNT; i++) {
+    jsmntok_t *tok = &tokens[i];
+    if (tok->type != JSMN_STRING) continue;
+    size_t len = (size_t)(tok->end - tok->start);
+    char text[64];
+    if (len >= sizeof(text)) continue;
+    memcpy(text, JSON + tok->start, len);
+    text[len] = '\0';
+    if (json_key_strcmp(text, JSON, tok) != JSON_KEY_MATCH) {
+      printf("Key '%s' did not match itself\n", text);
+      free(tokens);
+      return -1;
+    }
+    // same length, first character differs: must not match
+    char wrong[64];
+    memcpy(wrong, text, len + 1);
+    wrong[0] = (text[0] == 'a') ? 'b' : 'a';
+    if (json_key_strcmp(wrong, JSON, tok) != JSON_KEY_NO_MATCH) {
+      printf("Key '%s' wrongly matched '%s'\n", text, wrong);
+      free(tokens);
+      return -1;
+    }
+    checked++;
+  }
+  free(tokens);
+  if (checked == 0) {
+    printf("No string tokens were checked\n");
+    return -1;
+  }
+  return 0;
+}
+
+// A.1 regression: every json_key_strcmp call must be allocation-neutral.
+// Looks up keys in a generated ~1000-key document (the plausible backup
+// payload size from APPENDIX.md) and asserts zero net live allocations
+// across the lookup window, and zero leftovers after cleanup.
+static int test_key_lookup_leak(void) {
+#ifndef JSON_TESTS_MALLOC_COUNT
+  printf("(skipped: built without malloc counting)\n");
+  return 0;
+#else
+  const int KEY_COUNT = 1000;
+  char *doc = make_many_key_json(KEY_COUNT);
+  if (!doc) return -1;
+  jsmn_parser parser;
+  jsmntok_t *tokens = NULL;
+  if (json_parse_tokens(&parser, doc, &tokens) <= 0) {
+    printf("Failed to parse the generated %d-key document\n", KEY_COUNT);
+    free(doc);
+    return -1;
+  }
+
+  long before = json_test_live_count();
+  int bad = 0;
+  for (int i = 0; i < 50 && !bad; i++) {
+    char key[16];
+    snprintf(key, sizeof(key), "k%d", i);
+    int value = -1;
+    if (json_get_value_i(key, &value, doc, tokens, 0) != JSON_ERR_NONE || value != i) {
+      printf("Lookup of '%s' failed\n", key);
+      bad = 1;
+    }
+  }
+  long leaked = json_test_live_count() - before;
+
+  free(tokens);
+  free(doc);
+  long leftover = json_test_live_count();
+
+  if (bad) return -1;
+  if (leaked != 0) {
+    printf("A.1 regression: %ld block(s) leaked during lookups\n", leaked);
+    return -1;
+  }
+  if (leftover != 0) {
+    printf("%ld instrumented allocation(s) still live after cleanup\n", leftover);
+    return -1;
+  }
+  return 0;
+#endif
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 int main(void) {
@@ -407,8 +502,20 @@ int main(void) {
   RUN_TEST(test_json_root_key_index(tokens, (char *)JSON));
   RUN_TEST(test_json_root_object_indicies(tokens));
   RUN_TEST(test_json_root_array_indicies(tokens));
+  free(tokens); // regression tests parse their own documents
 
-  free(tokens);
+  // APPENDIX.md regression tests
+  RUN_TEST(test_key_strcmp());
+  RUN_TEST(test_key_lookup_leak());
+
+#ifdef JSON_TESTS_MALLOC_COUNT
+  // Whole-suite leak check: every instrumented allocation must be freed.
+  if (json_test_live_count() != 0) {
+    printf("%ld instrumented allocation(s) still live at exit\n",
+           json_test_live_count());
+    tests_failed++;
+  }
+#endif
 
   printf("\n%d tests run, %d failed\n", tests_run, tests_failed);
   return tests_failed ? 1 : 0;

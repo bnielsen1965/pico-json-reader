@@ -515,8 +515,7 @@ char * json_get_key_dot (const char *key, int start_chr) {
  * @return JSON_KEY_MATCH if the keys match; otherwise, JSON_KEY_NO_MATCH.
  */
 int json_key_strcmp (const char *key, const char *json, jsmntok_t *tok) {
-  char *token_key = calloc(tok->end - tok->start + 1, sizeof(char));
-  strncpy(token_key, &json[tok->start], tok->end - tok->start);
+
 	if (
     tok->type == JSMN_STRING && 
     (int) strlen(key) == tok->end - tok->start &&

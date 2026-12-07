@@ -51,7 +51,6 @@ int json_parse_tokens (jsmn_parser *parser, char *json, jsmntok_t **tokens) {
   // below is capped at MAX_JSON_INPUT_LENGTH while the parse itself
   // uses the full strlen, so without this guard oversized input fails
   // in confusing ways (truncated token count vs. full parse).
-  // See APPENDIX A.4.
   if (!json || strlen(json) > (size_t)MAX_JSON_INPUT_LENGTH) return JSON_ERR_INVALID;
 
   int token_count = json_token_count(parser, json);
@@ -327,7 +326,7 @@ int json_root_object_indicies (jsmntok_t *tokens, int start_token, int **root_to
     start_token += 1;
     if (is_key) {
       // grow the key index array by doubling when full, instead of
-      // reallocating one element at a time (APPENDIX A.3)
+      // reallocating one element at a time
       if (key_count == capacity) {
         int new_capacity = (capacity == 0) ? 4 : capacity * 2;
         int *tmp = realloc(*root_tokens, sizeof(int) * (size_t)new_capacity);
@@ -385,7 +384,7 @@ int json_root_array_indicies (jsmntok_t *tokens, int start_token, int **root_tok
   while (token_count > key_count) {
     start_token += 1;
     // grow the index array by doubling when full, instead of reallocating
-    // one element at a time (APPENDIX A.3)
+    // one element at a time
     if (key_count == capacity) {
       int new_capacity = (capacity == 0) ? 4 : capacity * 2;
       int *tmp = realloc(*root_tokens, sizeof(int) * (size_t)new_capacity);
@@ -510,7 +509,7 @@ char * json_get_key_dot (const char *key, int start_chr) {
     // The segment length is the distance from the start of the remainder
     // to the dot. (This used to be computed as dot - key + start_chr,
     // which flipped the sign of start_chr and mis-sliced every segment
-    // but the last - see APPENDIX A.2.)
+    // but the last.)
     keydot = strndup(rest, (size_t)(dot - rest));
     return keydot;
   }

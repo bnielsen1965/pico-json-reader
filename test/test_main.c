@@ -4,11 +4,12 @@
 // portable C). See test/CMakeLists.txt for build instructions.
 //
 // The tests below are ported from example/main.c (which runs on a Pico
-// only), plus regression tests for the issues recorded in APPENDIX.md:
-//   A.1 json_key_strcmp leak          -> test_key_lookup_leak
-//   A.2 dot-path segment mis-slicing  -> test_json_get_key_dot, test_deep_dot_path
-//   A.3 O(n^2) index-helper churn     -> test_index_alloc_scaling
-//   A.4 oversized-input behavior      -> test_oversized_input_rejected
+// only), plus regression tests for bugs fixed after the fact (details in
+// the git history for each fix):
+//   json_key_strcmp leak          -> test_key_lookup_leak
+//   dot-path segment mis-slicing  -> test_json_get_key_dot, test_deep_dot_path
+//   O(n^2) index-helper churn     -> test_index_alloc_scaling
+//   oversized-input behavior      -> test_oversized_input_rejected
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,7 +108,7 @@ static int tests_failed = 0;
 
 // ---------------------------------------------------------------------------
 // Test data (example/main.c's TEST_JSON extended with a three-level nesting
-// for dot-path coverage, per APPENDIX.md A.2)
+// for dot-path coverage)
 // ---------------------------------------------------------------------------
 #define TEST_JSON_TOKEN_COUNT 33
 #define TEST_JSON "" \
@@ -382,10 +383,10 @@ static int test_json_root_array_indicies(jsmntok_t *tokens) {
 }
 
 // ---------------------------------------------------------------------------
-// Regression tests for APPENDIX.md
+// Regression tests for fixed bugs (details in the git history)
 // ---------------------------------------------------------------------------
 
-// A.1 support: json_key_strcmp semantics (match / no-match).
+// Support: json_key_strcmp semantics (match / no-match).
 static int test_key_strcmp(void) {
   jsmn_parser parser;
   jsmntok_t *tokens = NULL;
@@ -426,9 +427,9 @@ static int test_key_strcmp(void) {
   return 0;
 }
 
-// A.1 regression: every json_key_strcmp call must be allocation-neutral.
-// Looks up keys in a generated ~1000-key document (the plausible backup
-// payload size from APPENDIX.md) and asserts zero net live allocations
+// Regression: every json_key_strcmp call must be allocation-neutral.
+// Looks up keys in a generated ~1000-key document (a plausible backup
+// payload size) and asserts zero net live allocations
 // across the lookup window, and zero leftovers after cleanup.
 static int test_key_lookup_leak(void) {
 #ifndef JSON_TESTS_MALLOC_COUNT
@@ -465,7 +466,7 @@ static int test_key_lookup_leak(void) {
 
   if (bad) return -1;
   if (leaked != 0) {
-    printf("A.1 regression: %ld block(s) leaked during lookups\n", leaked);
+    printf("leak regression: %ld block(s) leaked during lookups\n", leaked);
     return -1;
   }
   if (leftover != 0) {
@@ -476,7 +477,7 @@ static int test_key_lookup_leak(void) {
 #endif
 }
 
-// A.2 regression: json_get_key_dot must slice every middle segment
+// Regression: json_get_key_dot must slice every middle segment
 // correctly (the old code flipped the sign of start_chr, so "a.b.c"
 // at offset 2 returned "b.c" instead of "b").
 static int test_json_get_key_dot(void) {
@@ -513,7 +514,7 @@ static int test_json_get_key_dot(void) {
   return rc;
 }
 
-// A.2 regression: dot paths with three or more segments must resolve;
+// Regression: dot paths with three or more segments must resolve;
 // paths with a missing segment must fail with JSON_ERR_KEY_INVALID
 // rather than return a wrong value.
 static int test_deep_dot_path(void) {
@@ -559,7 +560,7 @@ static int test_deep_dot_path(void) {
   return rc;
 }
 
-// A.3 regression: the index helpers must not reallocate one element at a
+// Regression: the index helpers must not reallocate one element at a
 // time. Look up every key of a generated ~100-key object: the old
 // per-element code costs O(keys) allocations per lookup (~10,000 total
 // here), capacity-doubling costs O(log keys) per lookup (~600).
@@ -608,7 +609,7 @@ static int test_index_alloc_scaling(void) {
   if (bad) return -1;
   long bound = (long)KEY_COUNT * 10; // old code: KEY_COUNT * KEY_COUNT
   if (calls > bound) {
-    printf("A.3 regression: %ld allocations for %d lookups (bound %ld)\n",
+    printf("alloc-scaling regression: %ld allocations for %d lookups (bound %ld)\n",
            calls, KEY_COUNT, bound);
     return -1;
   }
@@ -616,7 +617,7 @@ static int test_index_alloc_scaling(void) {
 #endif
 }
 
-// A.4 regression: input larger than MAX_JSON_INPUT_LENGTH (overridden to
+// Regression: input larger than MAX_JSON_INPUT_LENGTH (overridden to
 // 64 KB in the test build) must be rejected loudly with JSON_ERR_INVALID
 // instead of failing via the capped token count / full-strlen mismatch.
 static int test_oversized_input_rejected(void) {
@@ -743,7 +744,7 @@ int main(void) {
   RUN_TEST(test_json_root_array_indicies(tokens));
   free(tokens); // regression tests parse their own documents
 
-  // APPENDIX.md regression tests
+  // Regression tests for fixed bugs
   RUN_TEST(test_key_strcmp());
   RUN_TEST(test_key_lookup_leak());
   RUN_TEST(test_json_get_key_dot());

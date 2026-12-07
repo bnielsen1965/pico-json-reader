@@ -44,7 +44,7 @@ target_compile_definitions(pico-json-reader-tests PRIVATE
   _GNU_SOURCE
   # The regression tests parse documents larger than the library's
   # default 4096-byte cap; this also exercises the documented override
-  # mechanism (see APPENDIX.md A.4).
+  # mechanism (see the README, "Input size limits").
   MAX_JSON_INPUT_LENGTH=65536
 )
 
